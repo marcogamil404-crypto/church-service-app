@@ -1,0 +1,763 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Functions ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEgyptianMobile(phone) {
+      return phone is string && phone.matches('^01[0125][0-9]{8}$');
+    }
+
+    function isValidFamilyPhone(phone) {
+      return phone is string && (phone == 'غير مسجل' || isValidEgyptianMobile(phone));
+    }
+
+    function isLeapYearInt(year) {
+      return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    }
+
+    function isValidNationalIdCalendarDate(year, month, day) {
+      return month >= 1 && month <= 12 && day >= 1 && (
+        (month == 2 && day <= (isLeapYearInt(year) ? 29 : 28)) ||
+        (month in [4, 6, 9, 11] && day <= 30) ||
+        (month in [1, 3, 5, 7, 8, 10, 12] && day <= 31)
+      );
+    }
+
+    function isValidEgyptianNationalId(nid) {
+      return nid is string
+        && nid.matches('^[23][0-9]{13}$')
+        && !nid.matches('^(0{14}|1{14}|2{14}|3{14}|4{14}|5{14}|6{14}|7{14}|8{14}|9{14})$')
+        && !nid.matches('^[23](0{13}|1{13}|2{13}|3{13}|4{13}|5{13}|6{13}|7{13}|8{13}|9{13})$')
+        && isValidNationalIdCalendarDate(
+          (nid[0:1] == '2' ? 1900 : 2000) + int(nid[1:3]),
+          int(nid[3:5]),
+          int(nid[5:7])
+        );
+    }
+
+    function isOptionalValidNationalId(nid) {
+      return nid is string && (nid == '' || isValidEgyptianNationalId(nid));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() > 0;
+    }
+
+    function hasAuthLink() {
+      return isSignedIn() && exists(/databases/$(database)/documents/auth_links/$(request.auth.uid));
+    }
+
+    function getAuthLinkUserId() {
+      return get(/databases/$(database)/documents/auth_links/$(request.auth.uid)).data.userId;
+    }
+
+    function resolvedUserId() {
+      return (hasAuthLink() && isValidId(getAuthLinkUserId()))
+        ? getAuthLinkUserId()
+        : request.auth.uid;
+    }
+
+    // Secure Admin Determination
+    // 1. Bootstrapped admin UID or verified email
+    // 2. OR UID present in /admins/ collection
+    // 3. OR direct user doc in /users/$(request.auth.uid) with role == 'admin' (NEVER via auto-link)
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.uid == 'hD1bLpWVMtSGpue8GQVUSsg6kWM2' ||
+        (request.auth.token.email == 'marcogamil404@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+
+    function isServant() {
+      return isAdmin() || (
+        request.auth != null && (
+          (
+            hasAuthLink() &&
+            isValidId(getAuthLinkUserId()) &&
+            exists(/databases/$(database)/documents/users/$(getAuthLinkUserId())) &&
+            get(/databases/$(database)/documents/users/$(getAuthLinkUserId())).data.role == 'servant' &&
+            get(/databases/$(database)/documents/users/$(getAuthLinkUserId())).data.isActive == true &&
+            'authUid' in get(/databases/$(database)/documents/users/$(getAuthLinkUserId())).data &&
+            get(/databases/$(database)/documents/users/$(getAuthLinkUserId())).data.authUid == request.auth.uid
+          ) || (
+            !hasAuthLink() &&
+            exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['servant', 'admin'] &&
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isActive == true
+          )
+        )
+      );
+    }
+
+    function getUserData() {
+      return (hasAuthLink() && isValidId(getAuthLinkUserId()) && exists(/databases/$(database)/documents/users/$(getAuthLinkUserId())))
+        ? get(/databases/$(database)/documents/users/$(getAuthLinkUserId())).data
+        : (exists(/databases/$(database)/documents/users/$(request.auth.uid))
+            ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data
+            : {});
+    }
+
+    // Resolves stage ID to broader service group
+    function getStageServiceGroup(stId) {
+      return (stId == 'stage_nursery') ? 'nursery' :
+             (stId == 'stage_prim_a') ? 'primary_a' :
+             (stId == 'stage_prim_b') ? 'primary_b' :
+             (stId == 'stage_prep') ? 'prep' :
+             (stId == 'stage_sec') ? 'sec' :
+             (stId == 'stage_youth') ? 'youth' : 'general';
+    }
+
+    // Check if servant belongs to the broader service group safely handling missing fields
+    function isServantInServiceGroup(targetGroup) {
+      return isAdmin() || (
+        isServant() && (
+          ('assignedServiceGroups' in getUserData() && getUserData().assignedServiceGroups is list && targetGroup in getUserData().assignedServiceGroups) ||
+          ('assignedStageIds' in getUserData() && getUserData().assignedStageIds is list && (
+            (targetGroup == 'primary_a' && 'stage_prim_a' in getUserData().assignedStageIds) ||
+            (targetGroup == 'primary_b' && 'stage_prim_b' in getUserData().assignedStageIds) ||
+            (targetGroup == 'prep' && 'stage_prep' in getUserData().assignedStageIds) ||
+            (targetGroup == 'sec' && 'stage_sec' in getUserData().assignedStageIds) ||
+            (targetGroup == 'nursery' && 'stage_nursery' in getUserData().assignedStageIds) ||
+            (targetGroup == 'youth' && 'stage_youth' in getUserData().assignedStageIds)
+          ))
+        )
+      );
+    }
+
+    // Check if servant belongs to at least one group in a list of serviceGroups
+    function isServantInAnyServiceGroup(groupsList) {
+      return isAdmin() || (
+        isServant() && groupsList is list && (
+          ('nursery' in groupsList && isServantInServiceGroup('nursery')) ||
+          ('primary_a' in groupsList && isServantInServiceGroup('primary_a')) ||
+          ('primary_b' in groupsList && isServantInServiceGroup('primary_b')) ||
+          ('prep' in groupsList && isServantInServiceGroup('prep')) ||
+          ('sec' in groupsList && isServantInServiceGroup('sec')) ||
+          ('youth' in groupsList && isServantInServiceGroup('youth')) ||
+          ('general' in groupsList && isServantInServiceGroup('general'))
+        )
+      );
+    }
+
+    // Check if servant has exact assignment to class/stage for attendance & student management
+    // CRITICAL: Empty assignedClassIds NEVER grants stage-wide escalation unless permissionScope == 'stage_wide'
+    function isServantAssignedToClass(stageId, classId) {
+      return isAdmin() || (
+        isServant() && (
+          ('permissionScope' in getUserData() && getUserData().permissionScope == 'stage_wide')
+            ? ('assignedStageIds' in getUserData() && getUserData().assignedStageIds is list && getUserData().assignedStageIds.size() > 0 && stageId is string && stageId in getUserData().assignedStageIds)
+            : ('assignedClassIds' in getUserData() && getUserData().assignedClassIds is list && getUserData().assignedClassIds.size() > 0 && classId is string && classId in getUserData().assignedClassIds)
+        )
+      );
+    }
+
+    // Verify target stage & class exist and class belongs to stage (used in non-admin student/attendance writes)
+    function hasActiveStageAndClass(stageId, classId) {
+      return isValidId(stageId) && isValidId(classId)
+        && exists(/databases/$(database)/documents/stages/$(stageId))
+        && exists(/databases/$(database)/documents/classes/$(classId))
+        && get(/databases/$(database)/documents/classes/$(classId)).data.stageId == stageId;
+    }
+
+    // Verify optional stageId/classId references on visitation_notes (rejects deleted/mismatched references)
+    function hasValidVisitationStageAndClass(data) {
+      return (!('stageId' in data) || (
+          isValidId(data.stageId) &&
+          exists(/databases/$(database)/documents/stages/$(data.stageId))
+        )) &&
+        (!('classId' in data) || (
+          isValidId(data.classId) &&
+          exists(/databases/$(database)/documents/classes/$(data.classId)) &&
+          (!('stageId' in data) || get(/databases/$(database)/documents/classes/$(data.classId)).data.stageId == data.stageId)
+        ));
+    }
+
+    // Check if servant is permitted for student scope (by stage or service group)
+    function isServantPermittedForStudent(stageId, classId) {
+      return isAdmin() || (
+        isServant() && (
+          ('assignedStageIds' in getUserData() && getUserData().assignedStageIds is list && stageId is string && stageId in getUserData().assignedStageIds) ||
+          isServantInServiceGroup(getStageServiceGroup(stageId))
+        )
+      );
+    }
+
+    // Connectivity ping target
+    match /test/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Admins registry: only owner or existing admins can read (protects admin email PII)
+    match /admins/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Auth UID -> Existing Servant User Document Pointer (Zero church PII; strictly verified-email bound)
+    match /auth_links/{authUid} {
+      function isValidAuthLink(data) {
+        return data.keys().hasAll(['authUid', 'userId', 'linkedAt'])
+          && data.keys().hasOnly(['authUid', 'userId', 'linkedAt'])
+          && data.authUid is string
+          && data.authUid == authUid
+          && data.userId is string
+          && isValidId(data.userId)
+          && data.linkedAt is string
+          && data.linkedAt.size() > 0
+          && data.linkedAt.size() <= 50;
+      }
+
+      allow get: if isValidId(authUid) && (isOwner(authUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(authUid)
+        && isValidAuthLink(incoming())
+        && (
+          isAdmin() || (
+            isOwner(authUid) &&
+            isEmailVerified() &&
+            exists(/databases/$(database)/documents/users/$(incoming().userId)) &&
+            get(/databases/$(database)/documents/users/$(incoming().userId)).data.role == 'servant' &&
+            get(/databases/$(database)/documents/users/$(incoming().userId)).data.isActive == true &&
+            'email' in get(/databases/$(database)/documents/users/$(incoming().userId)).data &&
+            get(/databases/$(database)/documents/users/$(incoming().userId)).data.email == request.auth.token.email &&
+            (
+              !('authUid' in get(/databases/$(database)/documents/users/$(incoming().userId)).data) ||
+              get(/databases/$(database)/documents/users/$(incoming().userId)).data.authUid == '' ||
+              get(/databases/$(database)/documents/users/$(incoming().userId)).data.authUid == request.auth.uid
+            )
+          )
+        );
+      allow update: if isValidId(authUid) && isValidAuthLink(incoming()) && isAdmin();
+      allow delete: if isValidId(authUid) && isAdmin();
+    }
+
+    // Users Collection: Strict RBAC, Verified-Email Binding & PII isolation
+    // - Only document owner, verified-email match, bound authUid, or Admin can read user documents
+    // - Listing is restricted to Admin OR strictly scoped queries matching the caller's own verified Auth email
+    // - Non-admins cannot grant admin role, edit email, or activate their own account
+    // - When non-admin creates their pending profile on first login, role MUST be 'servant' and isActive MUST be false
+    // - Verified-email binding allows setting authUid ONLY on active servant docs matching verified token email
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (
+        isAdmin() ||
+        isOwner(userId) ||
+        (
+          resource != null && (
+            (
+              isEmailVerified() &&
+              'email' in existing() &&
+              existing().email is string &&
+              existing().email == request.auth.token.email &&
+              existing().role == 'servant'
+            ) ||
+            (
+              hasAuthLink() &&
+              getAuthLinkUserId() == userId &&
+              'authUid' in existing() &&
+              existing().authUid == request.auth.uid
+            )
+          )
+        )
+      );
+      allow list: if isAdmin() || (
+        isEmailVerified() &&
+        'email' in existing() &&
+        existing().email is string &&
+        existing().email == request.auth.token.email
+      );
+      allow create: if isValidId(userId) && (
+        isAdmin() || (
+          isOwner(userId) &&
+          incoming().id == userId &&
+          incoming().role == 'servant' &&
+          incoming().isActive == false &&
+          (!('authUid' in incoming()) || incoming().authUid == request.auth.uid)
+        )
+      );
+      allow update: if isValidId(userId) && (
+        isAdmin() || (
+          isOwner(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['lastLogin', 'phone', 'avatar', 'authUid', 'emailVerifiedAt']) &&
+          incoming().role == existing().role &&
+          incoming().isActive == existing().isActive &&
+          (!('email' in existing()) ? !('email' in incoming()) : incoming().email == existing().email) &&
+          (!('authUid' in incoming()) || incoming().authUid == request.auth.uid) &&
+          (!('authUid' in existing()) || existing().authUid == '' || existing().authUid == request.auth.uid)
+        ) || (
+          isEmailVerified() &&
+          existing().role == 'servant' &&
+          existing().isActive == true &&
+          'email' in existing() &&
+          existing().email is string &&
+          existing().email == request.auth.token.email &&
+          (!('authUid' in existing()) || existing().authUid == '' || existing().authUid == request.auth.uid) &&
+          incoming().authUid == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['authUid', 'lastLogin', 'emailVerifiedAt', 'avatar']) &&
+          incoming().role == existing().role &&
+          incoming().isActive == existing().isActive &&
+          incoming().email == existing().email
+        )
+      );
+      allow delete: if isValidId(userId) && isAdmin() && request.auth.uid != userId;
+    }
+
+    // Stages collection: Admin writes, Servant reads
+    match /stages/{stageId} {
+      allow read: if isServant();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Classes collection: Admin writes, Servant reads
+    match /classes/{classId} {
+      allow read: if isServant();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Students collection: Scoped to servant's permitted stage/group (Admin has full access)
+    match /students/{studentId} {
+      allow get: if isAdmin() || isServantPermittedForStudent(resource.data.stageId, resource.data.classId);
+      allow list: if isAdmin() || (
+        isServant() && isServantPermittedForStudent(resource.data.stageId, resource.data.classId)
+      );
+      allow create: if (
+        isAdmin() ||
+        (
+          isServantAssignedToClass(incoming().stageId, incoming().classId) &&
+          hasActiveStageAndClass(incoming().stageId, incoming().classId) &&
+          incoming().fullName is string && 
+          incoming().fullName.size() > 0 && 
+          incoming().fullName.size() <= 150
+        )
+      )
+      && ('parentPhone' in incoming() && isValidEgyptianMobile(incoming().parentPhone))
+      && (!('nationalId' in incoming()) || isOptionalValidNationalId(incoming().nationalId))
+      && (!('phone' in incoming()) || incoming().phone == '' || isValidEgyptianMobile(incoming().phone))
+      && (!('dataIssues' in incoming()) || (incoming().dataIssues is list && incoming().dataIssues.size() <= 20));
+      allow update: if (
+        isAdmin() ||
+        (
+          isServantAssignedToClass(existing().stageId, existing().classId) &&
+          hasActiveStageAndClass(incoming().stageId, incoming().classId) &&
+          (
+            // Case A: Regular edit within same class/stage
+            (incoming().stageId == existing().stageId && incoming().classId == existing().classId) ||
+            // Case B: Transfer to a new class - servant must be authorized on both source and target (or admin)
+            (isServantAssignedToClass(incoming().stageId, incoming().classId) && incoming().statusHistory.size() > existing().statusHistory.size())
+          ) &&
+          (!('id' in existing()) || incoming().id == existing().id) &&
+          incoming().fullName is string && 
+          incoming().fullName.size() > 0 && 
+          incoming().fullName.size() <= 150
+        )
+      )
+      && (
+        !('nationalId' in incoming()) ||
+        incoming().nationalId == '' ||
+        ('nationalId' in existing() && incoming().nationalId == existing().nationalId) ||
+        isValidEgyptianNationalId(incoming().nationalId)
+      )
+      && (
+        (!('parentPhone' in existing()) && !('parentPhone' in incoming())) ||
+        ('parentPhone' in existing() && incoming().parentPhone == existing().parentPhone) ||
+        ('parentPhone' in incoming() && isValidEgyptianMobile(incoming().parentPhone))
+      )
+      && (
+        !('phone' in incoming()) ||
+        incoming().phone == '' ||
+        ('phone' in existing() && incoming().phone == existing().phone) ||
+        isValidEgyptianMobile(incoming().phone)
+      )
+      && (!('dataIssues' in incoming()) || (incoming().dataIssues is list && incoming().dataIssues.size() <= 20));
+      allow delete: if isAdmin();
+    }
+
+    // Attendance Records collection: Scoped strictly to servant's exact assigned class/stage
+    match /attendance_records/{recordId} {
+      allow get: if isAdmin() || isServantAssignedToClass(resource.data.stageId, resource.data.classId);
+      allow list: if isAdmin() || (
+        isServant() && isServantAssignedToClass(resource.data.stageId, resource.data.classId)
+      );
+      allow create: if (
+        isAdmin() ||
+        (
+          isValidId(recordId) &&
+          isServantAssignedToClass(incoming().stageId, incoming().classId) &&
+          hasActiveStageAndClass(incoming().stageId, incoming().classId) &&
+          incoming().id == recordId &&
+          incoming().stageId is string &&
+          incoming().stageId.size() > 0 &&
+          incoming().classId is string &&
+          incoming().classId.size() > 0 &&
+          incoming().date is string &&
+          incoming().date.size() > 0 &&
+          incoming().date.size() <= 32 &&
+          incoming().meetingType is string &&
+          incoming().meetingType.size() > 0 &&
+          incoming().meetingType.size() <= 40 &&
+          incoming().entries is list &&
+          incoming().entries.size() <= 200
+        )
+      );
+      allow update: if (
+        isAdmin() ||
+        (
+          isServantAssignedToClass(existing().stageId, existing().classId) &&
+          isServantAssignedToClass(incoming().stageId, incoming().classId) &&
+          incoming().id == existing().id &&
+          incoming().stageId == existing().stageId &&
+          incoming().classId == existing().classId &&
+          incoming().entries is list &&
+          incoming().entries.size() <= 200
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Visitation & Follow-up Notes: Service-group based access
+    match /visitation_notes/{noteId} {
+      // Read allowed if Admin, or if servant belongs to the note's verified serviceGroup, or if servant is the note author
+      allow get: if isAdmin() || (
+        isServant() && (
+          resource.data.servantId == request.auth.uid ||
+          resource.data.servantId == resolvedUserId() ||
+          ('serviceGroup' in resource.data && isServantInServiceGroup(resource.data.serviceGroup))
+        )
+      );
+      allow list: if isAdmin() || (
+        isServant() && (
+          resource.data.servantId == request.auth.uid ||
+          resource.data.servantId == resolvedUserId() ||
+          ('serviceGroup' in resource.data && isServantInServiceGroup(resource.data.serviceGroup))
+        )
+      );
+      allow create: if (
+        isAdmin() ||
+        (
+          isServant() && 
+          (incoming().servantId == request.auth.uid || incoming().servantId == resolvedUserId()) &&
+          ('serviceGroup' in incoming() && isServantInServiceGroup(incoming().serviceGroup)) &&
+          hasValidVisitationStageAndClass(incoming())
+        )
+      ) &&
+      incoming().notes is string && 
+      incoming().notes.size() <= 1000;
+      allow update: if (
+          isAdmin() &&
+          (!('notes' in incoming()) || (incoming().notes is string && incoming().notes.size() <= 1000))
+        ) || (
+          isServant() &&
+          (existing().servantId == request.auth.uid || existing().servantId == resolvedUserId()) &&
+          (!('serviceGroup' in existing()) || isServantInServiceGroup(existing().serviceGroup)) &&
+          incoming().studentId == existing().studentId &&
+          incoming().servantId == existing().servantId &&
+          (!('serviceGroup' in existing()) || incoming().serviceGroup == existing().serviceGroup) &&
+          (!('stageId' in existing()) || incoming().stageId == existing().stageId) &&
+          (!('classId' in existing()) || incoming().classId == existing().classId) &&
+          hasValidVisitationStageAndClass(incoming()) &&
+          incoming().notes is string &&
+          incoming().notes.size() <= 1000
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Families collection: Scoped strictly by serviceGroups for non-admin servants; Admin has full access
+    match /families/{familyId} {
+      function validFamily(data) {
+        return data.keys().hasAll([
+          'id', 'familyName', 'headOfHousehold',
+          'phone', 'address', 'createdAt', 'members'
+        ])
+        && data.keys().hasOnly([
+          'id', 'familyName', 'headOfHousehold',
+          'phone', 'secondaryPhone', 'address',
+          'area', 'confessionFather', 'notes',
+          'serviceGroups', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'members'
+        ])
+        && data.id == familyId
+        && data.familyName is string
+        && data.familyName.size() > 0
+        && data.familyName.size() <= 150
+        && data.headOfHousehold is string
+        && data.headOfHousehold.size() > 0
+        && data.headOfHousehold.size() <= 150
+        && data.phone is string
+        && data.phone.size() > 0
+        && data.phone.size() <= 50
+        && data.address is string
+        && data.address.size() > 0
+        && data.address.size() <= 250
+        && data.createdAt is string
+        && data.members is list
+        && data.members.size() <= 50
+        && (!('serviceGroups' in data) || (data.serviceGroups is list && data.serviceGroups.size() <= 10))
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 128))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128));
+      }
+
+      allow get: if isAdmin() || (
+        isValidId(familyId) &&
+        isServant() &&
+        'serviceGroups' in existing() &&
+        isServantInAnyServiceGroup(existing().serviceGroups)
+      );
+      allow list: if isAdmin() || (
+        isServant() && 'serviceGroups' in existing() && isServantInAnyServiceGroup(existing().serviceGroups)
+      );
+      allow create: if isValidId(familyId)
+        && validFamily(incoming())
+        && isValidFamilyPhone(incoming().phone)
+        && (!('secondaryPhone' in incoming()) || incoming().secondaryPhone == '' || isValidEgyptianMobile(incoming().secondaryPhone))
+        && (
+          isAdmin() ||
+          (isServant() && 'serviceGroups' in incoming() && incoming().serviceGroups.size() > 0 && isServantInAnyServiceGroup(incoming().serviceGroups))
+        );
+      allow update: if (
+        (
+          isAdmin() &&
+          (!('serviceGroups' in incoming()) || (incoming().serviceGroups is list && incoming().serviceGroups.size() <= 10))
+        ) || (
+          isValidId(familyId)
+          && validFamily(incoming())
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && isServant()
+          && 'serviceGroups' in existing()
+          && isServantInAnyServiceGroup(existing().serviceGroups)
+          && 'serviceGroups' in incoming()
+          && incoming().serviceGroups.size() > 0
+          && isServantInAnyServiceGroup(incoming().serviceGroups)
+        )
+      )
+      && (
+        (!('phone' in existing()) && !('phone' in incoming())) ||
+        ('phone' in existing() && incoming().phone == existing().phone) ||
+        ('phone' in incoming() && isValidFamilyPhone(incoming().phone))
+      )
+      && (
+        !('secondaryPhone' in incoming()) ||
+        incoming().secondaryPhone == '' ||
+        ('secondaryPhone' in existing() && incoming().secondaryPhone == existing().secondaryPhone) ||
+        isValidEgyptianMobile(incoming().secondaryPhone)
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Unified Central People Database collection: Scoped strictly by serviceGroups for non-admin servants; Admin has full access
+    match /people/{personId} {
+      function validPerson(data) {
+        return data.keys().hasAll(['id', 'fullName', 'createdAt'])
+          && data.keys().hasOnly([
+            'id', 'fullName', 'nationalId', 'phone', 'secondaryPhone',
+            'dateOfBirth', 'gender', 'address', 'area', 'confessionFather',
+            'notes', 'healthNotes', 'occupation', 'serviceGroups',
+            'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+          ])
+          && data.id == personId
+          && data.fullName is string
+          && data.fullName.size() > 0
+          && data.fullName.size() <= 150
+          && data.createdAt is string
+          && (!('serviceGroups' in data) || (data.serviceGroups is list && data.serviceGroups.size() <= 10));
+      }
+
+      allow get: if isAdmin() || (
+        isValidId(personId) &&
+        isServant() &&
+        'serviceGroups' in existing() &&
+        isServantInAnyServiceGroup(existing().serviceGroups)
+      );
+      allow list: if isAdmin() || (
+        isServant() && 'serviceGroups' in existing() && isServantInAnyServiceGroup(existing().serviceGroups)
+      );
+      allow create: if isValidId(personId)
+        && validPerson(incoming())
+        && (!('nationalId' in incoming()) || isOptionalValidNationalId(incoming().nationalId))
+        && (!('phone' in incoming()) || incoming().phone == '' || isValidEgyptianMobile(incoming().phone))
+        && (!('secondaryPhone' in incoming()) || incoming().secondaryPhone == '' || isValidEgyptianMobile(incoming().secondaryPhone))
+        && (
+          isAdmin() ||
+          (isServant() && 'serviceGroups' in incoming() && incoming().serviceGroups.size() > 0 && isServantInAnyServiceGroup(incoming().serviceGroups))
+        );
+      allow update: if (
+        (
+          isAdmin() &&
+          (!('serviceGroups' in incoming()) || (incoming().serviceGroups is list && incoming().serviceGroups.size() <= 10))
+        ) || (
+          isValidId(personId)
+          && validPerson(incoming())
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && isServant()
+          && 'serviceGroups' in existing()
+          && isServantInAnyServiceGroup(existing().serviceGroups)
+          && 'serviceGroups' in incoming()
+          && incoming().serviceGroups.size() > 0
+          && isServantInAnyServiceGroup(incoming().serviceGroups)
+        )
+      )
+      && (
+        !('nationalId' in incoming()) ||
+        incoming().nationalId == '' ||
+        ('nationalId' in existing() && incoming().nationalId == existing().nationalId) ||
+        isValidEgyptianNationalId(incoming().nationalId)
+      )
+      && (
+        !('phone' in incoming()) ||
+        incoming().phone == '' ||
+        ('phone' in existing() && incoming().phone == existing().phone) ||
+        isValidEgyptianMobile(incoming().phone)
+      )
+      && (
+        !('secondaryPhone' in incoming()) ||
+        incoming().secondaryPhone == '' ||
+        ('secondaryPhone' in existing() && incoming().secondaryPhone == existing().secondaryPhone) ||
+        isValidEgyptianMobile(incoming().secondaryPhone)
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Ministries collection: Servants manage, only Admin deletes
+    match /ministries/{ministryId} {
+      allow read: if isServant();
+      allow create, update: if isServant()
+        && incoming().name is string
+        && incoming().name.size() > 0
+        && incoming().name.size() <= 150;
+      allow delete: if isAdmin();
+    }
+
+    // Church Events collection: Servants manage, only Admin deletes
+    match /church_events/{eventId} {
+      allow read: if isServant();
+      allow create, update: if isServant()
+        && incoming().title is string
+        && incoming().title.size() > 0
+        && incoming().title.size() <= 200;
+      allow delete: if isAdmin();
+    }
+
+    // Financial Records collection: Auditable church accounting restricted to Admin
+    match /financial_records/{recordId} {
+      allow read, create, update, delete: if isAdmin();
+    }
+
+    // Church Assets / Inventory collection: Servants manage, only Admin deletes
+    match /church_assets/{assetId} {
+      allow read: if isServant();
+      allow create, update: if isServant()
+        && incoming().name is string
+        && incoming().name.size() > 0
+        && incoming().name.size() <= 200;
+      allow delete: if isAdmin();
+    }
+
+    // Church Documents collection: Servants manage, only Admin deletes
+    match /church_documents/{docId} {
+      allow read: if isServant();
+      allow create, update: if isServant()
+        && incoming().title is string
+        && incoming().title.size() > 0
+        && incoming().title.size() <= 200;
+      allow delete: if isAdmin();
+    }
+
+    // Church Tasks collection: Servants manage, only Admin deletes
+    match /church_tasks/{taskId} {
+      allow read: if isServant();
+      allow create, update: if isServant()
+        && incoming().title is string
+        && incoming().title.size() > 0
+        && incoming().title.size() <= 200;
+      allow delete: if isAdmin();
+    }
+
+    // Servant Join Requests: Create-only for prospective servants (strictly pending + bounded);
+    // Read, List, Approve/Reject Updates, and Delete strictly restricted to Admin (PII isolation).
+    match /servant_join_requests/{requestId} {
+      function isValidServantJoinRequest(data, reqId) {
+        return data.keys().hasAll(['id', 'fullName', 'phone', 'email', 'status', 'createdAt'])
+          && data.keys().hasOnly([
+            'id', 'fullName', 'phone', 'email', 'requestedStageOrService',
+            'status', 'createdAt', 'reviewedAt', 'reviewedBy', 'approvedUserId', 'adminNotes'
+          ])
+          && data.id is string
+          && data.id == reqId
+          && data.fullName is string
+          && data.fullName.size() >= 2
+          && data.fullName.size() <= 150
+          && data.phone is string
+          && data.phone.size() >= 6
+          && data.phone.size() <= 30
+          && data.email is string
+          && data.email.size() >= 5
+          && data.email.size() <= 150
+          && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$')
+          && (!('requestedStageOrService' in data) || (data.requestedStageOrService is string && data.requestedStageOrService.size() <= 150))
+          && data.status is string
+          && data.status.size() <= 20
+          && data.status in ['pending', 'approved', 'rejected']
+          && data.createdAt is timestamp
+          && (!('reviewedAt' in data) || data.reviewedAt is timestamp)
+          && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128))
+          && (!('approvedUserId' in data) || isValidId(data.approvedUserId))
+          && (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 500));
+      }
+
+      allow get: if isValidId(requestId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(requestId)
+        && isValidServantJoinRequest(incoming(), requestId)
+        && incoming().keys().hasOnly([
+          'id', 'fullName', 'phone', 'email', 'requestedStageOrService', 'status', 'createdAt'
+        ])
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(requestId)
+        && isAdmin()
+        && isValidServantJoinRequest(incoming(), requestId)
+        && incoming().id == existing().id
+        && incoming().fullName == existing().fullName
+        && incoming().phone == existing().phone
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && (!('requestedStageOrService' in existing()) ? !('requestedStageOrService' in incoming()) : incoming().requestedStageOrService == existing().requestedStageOrService)
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'reviewedAt', 'reviewedBy', 'approvedUserId', 'adminNotes'
+        ])
+        && (!('reviewedAt' in incoming()) || incoming().reviewedAt == request.time);
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+  }
+}
+

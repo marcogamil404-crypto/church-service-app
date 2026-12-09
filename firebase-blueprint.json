@@ -1,0 +1,406 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Church servant or administrator account",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "personId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 150 },
+        "username": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "servant"] },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 150 },
+        "assignedStageIds": { "type": "array" },
+        "assignedClassIds": { "type": "array" },
+        "permissionScope": { "type": "string", "enum": ["stage_wide", "classes_only"] },
+        "assignedServiceGroups": { "type": "array" },
+        "authUid": { "type": "string", "maxLength": 128 },
+        "emailVerifiedAt": { "type": "string", "maxLength": 50 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "lastLogin": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "name", "role", "isActive"]
+    },
+    "AuthLink": {
+      "title": "AuthLink",
+      "description": "Zero-PII mapping from Firebase Auth UID to pre-existing servant User document ID",
+      "type": "object",
+      "properties": {
+        "authUid": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "linkedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["authUid", "userId", "linkedAt"]
+    },
+    "Stage": {
+      "title": "Stage",
+      "description": "Sunday school stage",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 500 },
+        "code": { "type": "string", "maxLength": 50 },
+        "iconName": { "type": "string", "maxLength": 50 },
+        "meetingDay": { "type": "string", "maxLength": 50 },
+        "meetingTime": { "type": "string", "maxLength": 50 },
+        "order": { "type": "number" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "name", "meetingDay"]
+    },
+    "ClassRoom": {
+      "title": "ClassRoom",
+      "description": "Classroom within a stage",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "stageId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 150 },
+        "gradeLevel": { "type": "string", "maxLength": 100 },
+        "servantIds": { "type": "array" },
+        "servantNames": { "type": "object" }
+      },
+      "required": ["id", "stageId", "name"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Student or youth in church service",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 150 },
+        "gender": { "type": "string", "enum": ["male", "female"] },
+        "birthDate": { "type": "string", "maxLength": 30 },
+        "nationalId": { "type": "string", "maxLength": 14 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "parentName": { "type": "string", "maxLength": 150 },
+        "parentPhone": { "type": "string", "maxLength": 30 },
+        "parentJob": { "type": "string", "maxLength": 150 },
+        "address": { "type": "string", "maxLength": 300 },
+        "stageId": { "type": "string", "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "assignedServantId": { "type": "string", "maxLength": 128 },
+        "assignedServantName": { "type": "string", "maxLength": 150 },
+        "confessionFather": { "type": "string", "maxLength": 150 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "healthNotes": { "type": "string", "maxLength": 1000 },
+        "isActive": { "type": "boolean" },
+        "registrationDate": { "type": "string", "maxLength": 50 },
+        "statusHistory": { "type": "array" },
+        "dataIssues": { "type": "array" }
+      },
+      "required": ["id", "fullName", "stageId", "classId", "parentName", "parentPhone", "isActive"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Meeting attendance sheet and entries",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 30 },
+        "meetingType": { "type": "string", "maxLength": 50 },
+        "stageId": { "type": "string", "maxLength": 128 },
+        "stageName": { "type": "string", "maxLength": 150 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 150 },
+        "recordedByServantId": { "type": "string", "maxLength": 128 },
+        "recordedByName": { "type": "string", "maxLength": 150 },
+        "recordedAt": { "type": "string", "maxLength": 50 },
+        "lastModifiedBy": { "type": "string", "maxLength": 150 },
+        "lastModifiedById": { "type": "string", "maxLength": 128 },
+        "lastModifiedAt": { "type": "string", "maxLength": 50 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "entries": { "type": "array" }
+      },
+      "required": ["id", "date", "meetingType", "stageId", "classId", "entries"]
+    },
+    "VisitationFollowUp": {
+      "title": "VisitationFollowUp",
+      "description": "Pastoral care and absence follow up record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "servantId": { "type": "string", "maxLength": 128 },
+        "servantName": { "type": "string", "maxLength": 150 },
+        "date": { "type": "string", "maxLength": 30 },
+        "type": { "type": "string", "enum": ["call", "visit", "whatsapp"] },
+        "status": { "type": "string", "enum": ["pending", "completed", "unreachable"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "stageId": { "type": "string", "maxLength": 128 },
+        "stageName": { "type": "string", "maxLength": 150 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 150 },
+        "serviceGroup": { "type": "string", "maxLength": 50 },
+        "nextFollowUpDate": { "type": "string", "maxLength": 30 }
+      },
+      "required": ["id", "studentId", "date", "type", "status", "notes"]
+    },
+    "Family": {
+      "title": "Family",
+      "description": "Church family household record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "familyName": { "type": "string", "maxLength": 150 },
+        "headOfHousehold": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 50 },
+        "secondaryPhone": { "type": "string", "maxLength": 50 },
+        "address": { "type": "string", "maxLength": 250 },
+        "area": { "type": "string", "maxLength": 100 },
+        "confessionFather": { "type": "string", "maxLength": 150 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "serviceGroups": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "maxLength": 50 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "members": { "type": "array" }
+      },
+      "required": ["id", "familyName", "headOfHousehold", "phone", "address", "createdAt", "members"]
+    },
+    "Person": {
+      "title": "Person",
+      "description": "Central identity record for an individual",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 150 },
+        "nationalId": { "type": "string", "maxLength": 20 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "secondaryPhone": { "type": "string", "maxLength": 30 },
+        "dateOfBirth": { "type": "string", "maxLength": 30 },
+        "gender": { "type": "string", "enum": ["male", "female"] },
+        "address": { "type": "string", "maxLength": 250 },
+        "area": { "type": "string", "maxLength": 100 },
+        "confessionFather": { "type": "string", "maxLength": 150 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "healthNotes": { "type": "string", "maxLength": 1000 },
+        "occupation": { "type": "string", "maxLength": 150 },
+        "serviceGroups": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "fullName", "createdAt"]
+    },
+    "Ministry": {
+      "title": "Ministry",
+      "description": "Church service group or activity sector",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 500 },
+        "category": { "type": "string", "maxLength": 50 },
+        "responsibleServantIds": { "type": "array" },
+        "meetingDay": { "type": "string", "maxLength": 50 },
+        "meetingTime": { "type": "string", "maxLength": 50 },
+        "location": { "type": "string", "maxLength": 150 },
+        "isActive": { "type": "boolean" },
+        "memberPersonIds": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "name", "category", "isActive", "createdAt"]
+    },
+    "ChurchEvent": {
+      "title": "ChurchEvent",
+      "description": "Liturgical feast, conference, trip or event",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "eventType": { "type": "string", "maxLength": 50 },
+        "date": { "type": "string", "maxLength": 30 },
+        "startTime": { "type": "string", "maxLength": 20 },
+        "endTime": { "type": "string", "maxLength": 20 },
+        "location": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "ministryId": { "type": "string", "maxLength": 128 },
+        "organizerServantId": { "type": "string", "maxLength": 128 },
+        "maxParticipants": { "type": "number" },
+        "participantPersonIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["upcoming", "ongoing", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "title", "eventType", "date", "startTime", "location", "status", "createdAt"]
+    },
+    "FinancialRecord": {
+      "title": "FinancialRecord",
+      "description": "Auditable income or expense transaction",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "amount": { "type": "number" },
+        "category": { "type": "string", "maxLength": 50 },
+        "description": { "type": "string", "maxLength": 500 },
+        "date": { "type": "string", "maxLength": 30 },
+        "paymentMethod": { "type": "string", "maxLength": 50 },
+        "receiptNumber": { "type": "string", "maxLength": 100 },
+        "donorPersonId": { "type": "string", "maxLength": 128 },
+        "recordedByUserId": { "type": "string", "maxLength": 128 },
+        "recordedByName": { "type": "string", "maxLength": 150 },
+        "verified": { "type": "boolean" },
+        "verifiedBy": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "type", "amount", "category", "description", "date", "paymentMethod", "recordedByUserId", "recordedByName", "verified", "createdAt"]
+    },
+    "ChurchAsset": {
+      "title": "ChurchAsset",
+      "description": "Church equipment, sacred altar items, or property",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "inventoryNumber": { "type": "string", "maxLength": 50 },
+        "category": { "type": "string", "maxLength": 50 },
+        "quantity": { "type": "number" },
+        "location": { "type": "string", "maxLength": 150 },
+        "condition": { "type": "string", "maxLength": 50 },
+        "responsiblePersonName": { "type": "string", "maxLength": 150 },
+        "responsiblePersonId": { "type": "string", "maxLength": 128 },
+        "purchaseDate": { "type": "string", "maxLength": 30 },
+        "purchaseCost": { "type": "number" },
+        "lastMaintenanceDate": { "type": "string", "maxLength": 30 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "updatedAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "name", "inventoryNumber", "category", "quantity", "location", "condition", "createdAt"]
+    },
+    "ChurchDocument": {
+      "title": "ChurchDocument",
+      "description": "Administrative document, minutes, or archive item",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 50 },
+        "issueDate": { "type": "string", "maxLength": 30 },
+        "referenceNumber": { "type": "string", "maxLength": 100 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "relatedMinistryId": { "type": "string", "maxLength": 128 },
+        "recordedBy": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["id", "title", "category", "issueDate", "summary", "recordedBy", "createdAt"]
+    },
+    "ChurchTask": {
+      "title": "ChurchTask",
+      "description": "Task or assignment delegated to church servants",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "assignedToPersonId": { "type": "string", "maxLength": 128 },
+        "assignedToServantId": { "type": "string", "maxLength": 128 },
+        "assignedToName": { "type": "string", "maxLength": 150 },
+        "dueDate": { "type": "string", "maxLength": 30 },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "status": { "type": "string", "enum": ["pending", "in_progress", "completed", "cancelled"] },
+        "category": { "type": "string", "maxLength": 50 },
+        "completedAt": { "type": "string", "maxLength": 50 },
+        "createdAt": { "type": "string", "maxLength": 50 },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "title", "assignedToName", "dueDate", "priority", "status", "category", "createdAt", "createdBy"]
+    },
+    "ServantJoinRequest": {
+      "title": "ServantJoinRequest",
+      "description": "Prospective servant login join request pending Administrator approval",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 150 },
+        "requestedStageOrService": { "type": "string", "maxLength": 150 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"], "maxLength": 20 },
+        "createdAt": { "type": "string" },
+        "reviewedAt": { "type": "string" },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "approvedUserId": { "type": "string", "maxLength": 128 },
+        "adminNotes": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["id", "fullName", "phone", "email", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Servants and administrators"
+    },
+    "/auth_links/{authUid}": {
+      "schema": "AuthLink",
+      "description": "Firebase Auth UID to pre-existing servant userId binding"
+    },
+    "/stages/{stageId}": {
+      "schema": "Stage",
+      "description": "Church stages"
+    },
+    "/classes/{classId}": {
+      "schema": "ClassRoom",
+      "description": "Classrooms"
+    },
+    "/students/{studentId}": {
+      "schema": "Student",
+      "description": "Students roster"
+    },
+    "/attendance_records/{recordId}": {
+      "schema": "AttendanceRecord",
+      "description": "Attendance sheets"
+    },
+    "/visitation_notes/{noteId}": {
+      "schema": "VisitationFollowUp",
+      "description": "Visitation and follow-up notes"
+    },
+    "/families/{familyId}": {
+      "schema": "Family",
+      "description": "Church family households"
+    },
+    "/people/{personId}": {
+      "schema": "Person",
+      "description": "Central people directory"
+    },
+    "/ministries/{ministryId}": {
+      "schema": "Ministry",
+      "description": "Ministries and service groups"
+    },
+    "/church_events/{eventId}": {
+      "schema": "ChurchEvent",
+      "description": "Church events and liturgical calendar"
+    },
+    "/financial_records/{recordId}": {
+      "schema": "FinancialRecord",
+      "description": "Auditable church finances"
+    },
+    "/church_assets/{assetId}": {
+      "schema": "ChurchAsset",
+      "description": "Church inventory and assets"
+    },
+    "/church_documents/{docId}": {
+      "schema": "ChurchDocument",
+      "description": "Church administrative documents"
+    },
+    "/church_tasks/{taskId}": {
+      "schema": "ChurchTask",
+      "description": "Church tasks and servant assignments"
+    },
+    "/servant_join_requests/{requestId}": {
+      "schema": "ServantJoinRequest",
+      "description": "Prospective servant join requests awaiting Admin review"
+    }
+  }
+}

@@ -1,0 +1,541 @@
+# MASTER PROMPT — COMPLETE CHURCH MANAGEMENT SYSTEM
+
+You are working on my **existing Google AI Studio web application** for:
+
+**Church name:** كنيسة السيدة العذراء ورئيس الملائكة ميخائيل بكفر أسعد  
+**Diocese:** إيبارشية المحلة الكبرى وتوابعها
+
+Your mission is to turn the current application into a complete, integrated, production-oriented **Church Management System** that can manage the entire church, its members, families, servants, ministries, activities, administration, finances, assets, and reports.
+
+**IMPORTANT: Do not create a new project. Continue developing the existing project and preserve its current data, working features, architecture, and Firebase integration.**
+
+This is an implementation task, not a request to write another plan. Inspect the existing project, make the necessary code changes, integrate the features, resolve errors, and complete as much of the system as the available environment and quota allow.
+
+## 1. NON-NEGOTIABLE RULES
+
+1. Inspect the current codebase, components, routes, context/state management, Firebase configuration, Firestore services, security rules, dependencies, and existing features before modifying anything.
+2. Preserve the existing project identity, Arabic content, visual branding, working functionality, and current Firebase project.
+3. Never delete, reset, overwrite, or recreate the existing Firestore database or collections.
+4. Never bulk-delete, replace, or silently migrate existing records. Do not remove the existing test family records or any other existing data.
+5. Do not change Firebase project IDs, database IDs, authentication configuration, or collection names without a demonstrated technical necessity.
+6. Do not weaken security rules, expose credentials, hardcode private secrets, or give every authenticated user administrator privileges.
+7. Do not create fake functionality, placeholder buttons, misleading success messages, fabricated statistics, or pretend database operations succeeded.
+8. Do not introduce unnecessary dependencies or replace the existing architecture without a compelling reason.
+9. Reuse existing components and services wherever possible. Make changes compatible with the current codebase.
+10. Before adding new data models or collections, inspect existing ones and reuse them where appropriate. Avoid creating duplicate systems for the same information.
+11. Keep the application usable during development. Prefer small, coherent, reversible changes over a risky rewrite.
+12. Do not stop after producing a plan or editing only a few files. Continue implementation until the available execution budget is exhausted or the system is genuinely complete.
+13. If an operation requires an external Firebase Console setting, credentials, billing, or a human approval, explain the exact remaining action instead of pretending it was completed.
+14. Never claim that the system is production-ready, secure, or fully tested unless the available evidence supports that claim.
+
+## 2. FIRST PRIORITY: STABILIZE THE EXISTING APPLICATION
+
+Examine the current implementation, including files such as:
+
+- `src/types/church.ts`
+- `src/services/churchFirestore.ts`
+- `src/context/ChurchContext.tsx`
+- `src/utils/churchLogic.ts`
+- `src/utils/churchLogic.test.ts`
+- `src/components/PersonSelectorModal.tsx`
+- `src/views/StudentsManager.tsx`
+- `src/views/ServantsManager.tsx`
+- `src/views/FamiliesManager.tsx`
+- `src/views/StagesManager.tsx`
+- `src/views/AttendanceManager.tsx`
+- `src/views/FollowUpManager.tsx`
+- `src/views/ReportsDashboard.tsx`
+- Existing navigation, authentication, backup, dashboard, Firebase initialization, and Firestore security files.
+
+These paths are examples based on the existing project. Discover the actual current files and use their real structure.
+
+Resolve existing TypeScript errors, build errors, broken imports, runtime exceptions, Firebase subscription problems, incorrect data mappings, duplicated records, stale state, and other issues that prevent reliable operation.
+
+Pay special attention to the recently introduced central `people` collection and its integration with students, servants, and family members. The previous `people` permission error was resolved by adding a Firestore rules section. Preserve that working permission and verify the rest of the authorization model without unnecessarily replacing the published rules.
+
+Check whether dashboard statistics are derived from actual application data. Remove misleading hardcoded counts and unintended test-only interface elements, but **do not delete existing database records**.
+
+## 3. CENTRAL PERSON AND FAMILY DATABASE
+
+Create one reliable, unified person directory that serves as the foundation for the whole church system.
+
+Every individual should have one central person record where appropriate, while being allowed to participate in multiple ministries and hold multiple roles.
+
+Support:
+
+- Full name in Arabic and optional English name.
+- Primary and secondary phone numbers.
+- Date of birth.
+- Gender where required by the church's workflows.
+- Address, area, and contact details.
+- Family relationships and household membership.
+- Relevant notes with appropriate access restrictions.
+- Creation and update timestamps and responsible user.
+- Active/inactive status and optional membership status.
+- Search, filtering, sorting, and duplicate detection.
+- Links to student, servant, family member, ministry participant, and other existing records.
+
+Use stable IDs and explicit relationships. A person must not be duplicated merely because they join another ministry.
+
+Normalize Arabic text and phone numbers for searching and duplicate detection. Handle Arabic letter variants carefully without corrupting stored names. Warn about possible duplicates before creating a new person, and allow an authorized user to resolve a duplicate safely.
+
+Link legacy records to central person records through a safe, reversible migration or linking process. Preserve historical data and identifiers. Do not automatically merge ambiguous records or delete the originals.
+
+Make sure person creation, editing, and linking work consistently throughout the application.
+
+## 4. CHURCH-WIDE MEMBERSHIP AND MINISTRY MANAGEMENT
+
+Build a flexible system for the entire church rather than limiting the application to Sunday School.
+
+### A. Members and families
+
+- Central member directory.
+- Family and household profiles.
+- Relationships between parents, children, spouses, and other relatives where appropriate.
+- Contact information and authorized pastoral notes.
+- Family membership history.
+- Search and filters.
+- Birthdays and important dates.
+- Follow-up history.
+- Member status and transfer/departure records where needed.
+
+Do not assume that every church member is a student or that every person belongs to only one family or ministry.
+
+### B. Ministries and service groups
+
+Support configurable ministries such as:
+
+- Sunday School.
+- Preparatory, primary, secondary, university, and adult groups.
+- Youth ministry.
+- Family ministry.
+- Choir and hymns.
+- Tasbeha.
+- Bible study.
+- Prayer meetings.
+- Servant preparation and training.
+- Scouts and other church activities.
+- Visits and pastoral care.
+- Other ministries created by authorized administrators.
+
+Ministries, stages, classes, groups, meeting types, and their assignments must be configurable through the interface. Do not hardcode a fixed list that administrators cannot extend.
+
+Each ministry should support participants, responsible servants, meeting schedules, attendance, activities, notes, and reports appropriate to that ministry.
+
+Allow a person to participate in multiple ministries without creating duplicate person records.
+
+### C. Students, stages, and classes
+
+Preserve and improve the existing student management system.
+
+Support:
+
+- Enrollment and class assignment.
+- Flexible stages and classes.
+- Multiple responsible servants where appropriate.
+- Promotion, transfer, graduation, and inactive status.
+- Student and family contact details.
+- Authorized guardian information.
+- Attendance and follow-up history.
+- Search, filters, and export.
+- Safe handling of historical class and attendance records when assignments change.
+
+Prevent invalid assignments and accidental duplicate enrollments.
+
+### D. Servants and volunteer management
+
+Support:
+
+- Servant profiles linked to central people.
+- Ministry and class assignments.
+- Responsibilities and leadership roles.
+- Availability and schedules where applicable.
+- Training and qualification records.
+- Service attendance and participation.
+- Assignment history.
+- Active/inactive status.
+- Contact details and authorized notes.
+
+A servant profile must remain distinct from a login account. A person's ministry role must not automatically grant application permissions.
+
+## 5. ATTENDANCE AND MEETINGS
+
+Create one consistent attendance engine that can serve every ministry.
+
+Support:
+
+- Configurable meeting types and recurring schedules.
+- Attendance sessions with date, time, ministry, class/group, and responsible servant.
+- Attendance statuses: present, absent, excused, late, and other configurable statuses.
+- Individual and bulk attendance entry.
+- Editing attendance with proper authorization.
+- Duplicate-session and duplicate-attendance prevention.
+- Clear confirmation before bulk changes.
+- Recorded-by and updated-by information.
+- A history of changes to attendance records.
+- Late entry where authorized.
+- Attendance percentages and trends.
+- Absence thresholds and follow-up reminders.
+- Filters by date range, meeting, class, ministry, person, and status.
+- Printable and exportable attendance reports.
+
+Prevent two users from creating duplicate attendance records for the same person and session. Use stable session and attendance identifiers and appropriate database constraints or transaction logic.
+
+Changing a class assignment must not silently rewrite historical attendance.
+
+Ensure that bulk operations, filters, pagination, and date handling work correctly.
+
+## 6. PASTORAL CARE, VISITS, AND FOLLOW-UP
+
+Build a confidential follow-up module that integrates with central people, families, and attendance.
+
+Support:
+
+- Absence-based follow-up.
+- Pastoral visits and family visits.
+- Phone calls and communication history.
+- Follow-up reason, date, responsible servant, status, and next action.
+- Reminders and overdue follow-ups.
+- Optional assignment to an authorized priest, servant, or responsible person.
+- Visit outcomes and future appointments.
+- Filters for pending, completed, overdue, and high-priority cases.
+- Reports on follow-up completion.
+
+Support WhatsApp contact links and phone links when valid contact information exists. Opening an external communication link does not mean a message was sent; do not claim that it was sent automatically.
+
+Sensitive pastoral, family, or health-related notes must be visible only to explicitly authorized roles. Do not expose these notes in general dashboards, public reports, or broad exports.
+
+## 7. CHURCH EVENTS AND CALENDAR
+
+Implement a calendar and event management module for church-wide activities.
+
+Support:
+
+- Liturgies and church services.
+- Meetings and conferences.
+- Retreats, trips, camps, and special events.
+- Ministry-specific activities.
+- Event title, description, date, start/end time, location, organizers, and status.
+- Participants and attendance where relevant.
+- Responsible servants and task assignments.
+- Registration limits when applicable.
+- Event reminders and scheduling views.
+- Calendar filters by ministry, event type, date, and responsible person.
+- Event reports and participant lists.
+
+Avoid double-booking warnings where the necessary scheduling data is available. Do not promise automatic reminders unless an actual notification mechanism is implemented and configured.
+
+## 8. FINANCIAL MANAGEMENT
+
+Implement a private, auditable financial module suitable for church administration.
+
+Support:
+
+- Income and expense records.
+- Donations and offerings.
+- Budget categories.
+- Funds and designated purposes.
+- Cash and bank account registers where appropriate.
+- Payment methods.
+- Receipts and reference numbers.
+- Financial dates and responsible users.
+- Attachments or receipt references where supported.
+- Budget versus actual summaries.
+- Monthly, quarterly, and annual reports.
+- Income and expense summaries.
+- Reconciliation status and audit history.
+- Controlled corrections and reversals instead of silently changing historical financial records.
+
+Use decimal-safe monetary calculations. Clearly distinguish recorded transactions from reconciled or verified transactions.
+
+Restrict financial records to authorized finance personnel and administrators. Do not expose individual donor amounts or financial details to ordinary servants. Do not invent transactions, balances, or accounting results.
+
+If formal accounting, bank integration, or legal compliance requires an external system or configuration, clearly state the limitation.
+
+## 9. ASSETS, INVENTORY, AND MAINTENANCE
+
+Build an inventory and asset register for church property.
+
+Support:
+
+- Furniture, electronics, projectors, sound systems, computers, instruments, supplies, and other assets.
+- Asset name, category, unique inventory number, description, quantity, condition, location, purchase date, and cost where known.
+- Responsible person or department.
+- Assignment, transfer, return, and disposal history.
+- Consumable stock levels.
+- Stock receipts and issues.
+- Low-stock alerts.
+- Maintenance requests and repair history.
+- Warranty and service dates where applicable.
+- Suppliers and purchase references.
+- Inventory reports and export.
+
+Maintain a clear history of stock movements and asset changes. Prevent accidental negative stock quantities unless an explicitly authorized adjustment workflow permits them.
+
+## 10. DOCUMENTS AND CHURCH ADMINISTRATION
+
+Create an organized administrative records module for documents and internal procedures.
+
+Support, where appropriate:
+
+- Document metadata and categories.
+- Document references and dates.
+- Responsible department.
+- Expiration or renewal dates.
+- Search and filters.
+- Secure attachments using a supported storage solution.
+- Access permissions.
+- Version history or change history where practical.
+- Administrative tasks and deadlines.
+- Requests and approvals.
+- Meeting minutes and action items.
+
+Do not claim a file has been uploaded unless the actual storage operation succeeds. Do not store sensitive documents in public storage or expose private file URLs without authorization.
+
+## 11. COMMUNICATIONS AND SERVICE PLANNING
+
+Add a central communications and task management area.
+
+Support:
+
+- Internal announcements.
+- Ministry-specific announcements.
+- Tasks, assignments, deadlines, and completion status.
+- Meeting agendas and minutes.
+- Follow-up actions.
+- Optional notification preferences.
+- Message templates for WhatsApp or other supported communication channels.
+- Contact lists generated only for authorized purposes.
+
+Do not implement bulk messaging that exposes recipients' private contact information to unauthorized users. Do not claim email, SMS, WhatsApp, push notifications, or scheduled messages are working unless the corresponding service is actually integrated.
+
+## 12. REPORTS AND DASHBOARD
+
+Create a unified dashboard based on real Firestore data.
+
+Show useful metrics, with permissions respected, such as:
+
+- Total active people.
+- Family and household counts.
+- Ministry participation.
+- Students by stage and class.
+- Servant assignments.
+- Attendance and absence trends.
+- Pending follow-ups.
+- Upcoming events.
+- Open tasks.
+- Inventory alerts.
+- Financial summaries for authorized finance users.
+
+Ensure that people who participate in multiple ministries are not incorrectly counted as multiple unique individuals in the overall member count.
+
+Provide filters by period, ministry, stage, class, and other relevant dimensions.
+
+Implement useful reports with print-friendly layouts and CSV or JSON export where appropriate. Generate PDF or Excel exports only if the required functionality is supported and implemented reliably.
+
+Every metric must come from actual application data. Clearly distinguish missing data from a true zero.
+
+## 13. USER ACCOUNTS, ROLES, AND SECURITY
+
+Implement a coherent role-based access-control system.
+
+Use the existing authentication setup and current administrator account. Do not remove or replace the existing administrator.
+
+Provide configurable roles and permissions, potentially including:
+
+- System administrator.
+- Church administrator.
+- Priest or pastoral supervisor.
+- Ministry leader.
+- Servant.
+- Attendance-only operator.
+- Finance officer.
+- Inventory manager.
+- Read-only auditor.
+
+Use least-privilege access. Permissions should be configurable where practical, and access must be enforced by Firestore Security Rules or trusted backend authorization—not only by hiding interface elements.
+
+Important requirements:
+
+- A login account is separate from a central person record.
+- A person may have multiple ministry assignments without automatically gaining administrative privileges.
+- Inactive accounts must be denied access as appropriate.
+- Servants must access only the records and operations permitted to their assignments.
+- Financial and sensitive pastoral information requires additional restrictions.
+- Ordinary servants must not be able to change roles, grant themselves permissions, or delete protected historical records.
+- Administrative changes must be auditable.
+- Do not use email addresses or client-side checks as the sole security boundary.
+- Do not create administrator accounts automatically without explicit authorization.
+- Review the existing `firestore.rules` carefully before changing them.
+- Preserve valid existing permissions and the working `people` collection rules.
+- Never publish weakened security rules merely to eliminate a permission error.
+
+If security depends on missing backend functionality, implement the safest supported design and document any remaining external configuration.
+
+## 14. AUDIT TRAIL AND DATA INTEGRITY
+
+Implement consistent audit logging for important operations, including:
+
+- Creating and editing people.
+- Changing ministry assignments.
+- Attendance corrections.
+- Changes to family relationships.
+- Financial transactions and reversals.
+- Inventory movements.
+- Role and permission changes.
+- Backup and restore operations.
+
+Record the acting user, action, affected record, timestamp, and relevant before/after information where appropriate and safe.
+
+Do not store passwords, authentication tokens, or unnecessary sensitive information in audit logs.
+
+Protect historical records from accidental deletion. Where deletion is required, use appropriate authorization, confirmation, and an auditable process.
+
+Handle concurrent edits, duplicate requests, and Firestore failures gracefully. Do not show a success message until the operation has actually succeeded.
+
+## 15. FIREBASE AND DATA ARCHITECTURE
+
+Keep the existing Firebase project and integrate all modules with the existing Firestore architecture.
+
+Use the current Firebase configuration, authentication, service functions, subscriptions, and application state patterns wherever appropriate.
+
+Requirements:
+
+- Real Firestore persistence for implemented features.
+- Correct loading, success, empty, and error states.
+- Reliable real-time updates where already used and appropriate.
+- Consistent data validation.
+- Stable document IDs.
+- Safe server/client boundaries.
+- Consistent timestamps and date formats.
+- Proper query limits and pagination for growing collections.
+- Efficient subscriptions and cleanup.
+- Avoid unnecessary full-collection reads.
+- Avoid duplicate writes and race conditions.
+- Keep backward compatibility with existing records.
+- Add indexes or Firebase configuration only when actually required, and explain any manual setup.
+- Do not assume that a collection or field exists before inspecting the current data model.
+
+If a schema change is necessary, use a backward-compatible, non-destructive migration strategy. Do not perform an automatic bulk migration without checking its effects.
+
+The `people` collection and central person linking must work consistently across the app, including backup and restore.
+
+## 16. BACKUP AND RESTORE
+
+Improve the existing backup and database management screen.
+
+Support:
+
+- Exporting the relevant data collections in a documented JSON format.
+- Including central people, students, families, servants/users where permitted, stages, classes, attendance, follow-ups, events, finances, inventory, and other implemented modules.
+- Exporting metadata such as backup time, schema version, and included collections.
+- Validating imported files before changing data.
+- Previewing restore scope and potential conflicts.
+- Detecting duplicate IDs and incompatible records.
+- Providing a safe merge or restore strategy.
+- Reporting success and failure per operation.
+
+Never silently overwrite all live data during restore. Do not include passwords, authentication secrets, or private credentials in backups. Enforce authorization for sensitive exports.
+
+Clearly explain any limitations related to Firebase Storage files, authentication accounts, or data that cannot be exported through the client.
+
+## 17. INTERFACE AND USER EXPERIENCE
+
+Preserve the existing church identity and improve the interface consistently.
+
+Design requirements:
+
+- Arabic-first interface with correct RTL layout.
+- Professional navy, gold, and white visual theme.
+- Existing church name and Coptic Orthodox identity.
+- Responsive desktop, tablet, and mobile layouts.
+- Clear, consistent navigation.
+- Search, filtering, sorting, pagination, and forms appropriate to each module.
+- Useful empty states and validation messages.
+- Confirmation for destructive or irreversible actions.
+- Clear loading and error indicators.
+- Accessible contrast, readable typography, and keyboard usability.
+- Consistent buttons, dialogs, tables, cards, and form layouts.
+
+Keep existing working navigation and integrate all new modules into it. Group related modules into logical sections rather than creating an unmanageable sidebar.
+
+Do not add a menu item unless its page or workflow is actually implemented. Do not leave dead buttons, decorative controls that do nothing, or hardcoded demo dashboards.
+
+## 18. TECHNICAL QUALITY
+
+Use the existing project language, framework, conventions, and dependencies.
+
+Maintain clear separation between:
+
+- Types and data models.
+- Firestore service functions.
+- Business logic.
+- State management.
+- UI components and views.
+- Validation and authorization.
+
+Avoid duplicating business logic across screens.
+
+Use reusable components for common operations such as person selection, search, forms, attendance, tables, date ranges, permissions, and exports.
+
+Preserve existing tests and add focused tests for critical business logic, including duplicate detection, Arabic search normalization, permissions, attendance calculations, financial totals, and data transformations where appropriate.
+
+Do not rewrite working components unnecessarily. Avoid replacing the entire app with a large unreviewed code dump.
+
+## 19. IMPLEMENTATION ORDER
+
+Work through these priorities in order, but continue implementation instead of stopping after describing them.
+
+**Priority 1 — Stabilization and preservation**
+- Inspect the entire current implementation.
+- Identify and resolve existing build, TypeScript, runtime, import, and Firebase issues.
+- Preserve existing data and working features.
+- Confirm that current authentication and the central people integration remain compatible.
+
+**Priority 2 — Shared foundation**
+- Complete central people records and family relationships.
+- Resolve duplicate handling and legacy linking.
+- Standardize data access, validation, authorization, and audit logging.
+- Establish reusable patterns for modules.
+
+**Priority 3 — Core church operations**
+- Complete members, families, students, stages, classes, servants, ministries, attendance, meetings, and pastoral follow-up.
+- Integrate these modules with the same people directory and permissions system.
+
+**Priority 4 — Whole-church administration**
+- Implement events and calendar, communications and tasks, documents, finances, inventory, and maintenance.
+- Ensure each implemented module has working data persistence, navigation, authorization, and meaningful reports.
+
+**Priority 5 — Integration and final verification**
+- Complete dashboard metrics, reports, backup, and restore.
+- Check navigation and cross-module relationships.
+- Run the available build, type-check, lint, and relevant automated tests after the core implementation is complete.
+- Resolve discovered blockers and verify that important operations use real data.
+- Perform non-destructive validation without deleting, resetting, or replacing existing data.
+
+Do not spend the entire execution budget on planning, cosmetic changes, or repeatedly rewriting the same files. Prioritize working integrated functionality.
+
+## 20. FINAL VERIFICATION AND HONEST REPORTING
+
+At the end, inspect the actual resulting project and report:
+
+1. Which modules were implemented and integrated.
+2. Which existing issues were fixed.
+3. Which files or components were materially changed.
+4. Whether build, TypeScript, lint, and automated tests were actually run, and their exact outcomes.
+5. Whether Firebase integration was verified and which operations were actually confirmed.
+6. Any remaining security, schema, configuration, or deployment steps requiring manual action.
+7. Any modules that remain incomplete, partially implemented, or blocked by quota or tool limitations.
+8. The exact next step needed to continue unfinished work.
+
+Do not claim that a test passed if it was not run. Do not claim that Firebase writes, authentication, security rules, backups, or external notifications work merely because code was generated.
+
+If execution is interrupted or the model quota is exhausted, leave the project in the safest consistent state possible. Report the precise stopping point and unfinished tasks so the work can continue without restarting or losing existing changes.
+
+## DEFINITION OF DONE
+
+The goal is a cohesive church-wide management platform, not a collection of disconnected pages.
+
+A feature is complete only when its interface, data model, persistence, validation, authorization, error handling, and integration with related modules are implemented to the extent required for that feature.
+
+**Begin now by inspecting the existing project and then implement the changes directly. Do not respond with another plan, do not rebuild the project from scratch, and do not destroy or reset existing data.**
